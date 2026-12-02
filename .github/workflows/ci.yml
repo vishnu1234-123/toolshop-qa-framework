@@ -263,7 +263,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 30
     env:
-      SPRINT:sprint5
+      SPRINT: sprint5
     steps:
       - uses: actions/checkout@v4
 
