@@ -14,3 +14,7 @@ screenshots/
 performance/neoload/**/results/
 performance/neoload/**/*.bak
 performance/neoload/**/*.bak.old
+
+# ZAP generated files
+security/zap/openapi-local*.json
+security/zap/zap.yaml
