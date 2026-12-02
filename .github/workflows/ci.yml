@@ -256,3 +256,90 @@ jobs:
           name: jmeter-report
           path: target/jmeter
           if-no-files-found: warn
+
+  security:
+    needs: build
+    if: github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      SPRINT:sprint5
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Check out the Toolshop app (pinned version)
+        uses: actions/checkout@v4
+        with:
+          repository: testsmith-io/practice-software-testing
+          ref: ae7caecb811dd8952c09d997e69be7cb946ecd44
+          path: toolshop-app
+
+      - name: Start the app
+        working-directory: toolshop-app
+        run: docker compose up -d
+
+      - name: Wait for database and PHP dependencies
+        working-directory: toolshop-app
+        run: | 
+          for i in $(seq 1 60); do
+            if docker compose exec -T mariadb mysqladmin ping -uroot -proot --silent && docker compose exec -T laravel-api test -f vendor/autoload.php;then
+              echo "database and dependencies ready"; exit 0
+            fi
+            sleep 5
+          done
+          echo "database or dependencies not ready in time";exit 1
+
+      - name: Make Laravel storage writable
+        working-directory: toolshop-app
+        run: docker compose exec -T -u root laravel-api chmod -R 777 storage bootstrap/cache
+
+      - name: Seed the database
+        working-directory: toolshop-app
+        run: docker compose exec -T laravel-api php artisan migrate:fresh --seed
+
+      - name: Wait for the API
+        run: |
+          for i in $(seq 1 90); do 
+            if curl -fsS -o /dev/null http://localhost:8091/products; then echo "API is up";exit0
+            fi
+          done
+          sleep 5
+          echo "API did not come up";exit 1
+
+      - name: Build a local only OpenAPI definition
+        run: |
+          mkdir -p security/zap
+          curl -fsS "http://localhost:8091/docs?api-docs.json" -o security/zap/openapi-raw.json
+          python3 -<< 'PY'
+          import json
+          spec=json.load(open("security/zap/openapi-raw.json"))
+          spec["openapi"]="3.0.3"
+          spec["servers"]=[{"url":"http://host.docker.internal:8091","description":"Local (ZAP scan)"}]]
+          assert "practicesoftwaretesting.com" not in json.dumps(spec["servers"]), "public server still listed"
+          assert len(spec["paths"]) > 10, "definition looks empty"
+          json.dump(spec,"security/zap/openapi-local.json","w"),indent=2)
+          print("paths:",len(spec["paths"]),"servers:",spec["servers"])
+          PY
+
+      - name: ZAP API scan (safe mode)
+        run: |
+          chmod 777 security/zap
+          set +e
+          docker run --rm --add-host=host.docker.internal:host-gateway \
+            -v "$PWD/security/zap":/zap/wrk/:rw \
+            ghcr.io/zaproxy/zaproxy:stable \
+            zap-api-scan.py -t /zap/wrk/openapi-local.json -f openapi -S -r zap-api-report.html
+          code=$?
+          echo "ZAP exit code: $code"
+          if [ "$code" -ne 0 ] && [ "$code" -ne 2 ]; then
+            echo "ZAP reported failures or could not run the scan"; exit 1
+          fi
+
+      - name: Save ZAP report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: zap-report
+          path: security/zap/zap-api-report.html
+          if-no-files-found: warn
+
