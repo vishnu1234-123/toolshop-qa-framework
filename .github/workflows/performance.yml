@@ -1,0 +1,85 @@
+name: Performance (JMeter)
+
+on:
+  workflow_dispatch:
+
+jobs:
+  performance:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      SPRINT: sprint5
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Check out the Toolshop app (pinned version)
+        uses: actions/checkout@v4
+        with:
+          repository: testsmith-io/practice-software-testing
+          ref: ae7caecb811dd8952c09d997e69be7cb946ecd44
+          path: toolshop-app
+
+      - name: Start the app
+        working-directory: toolshop-app
+        run: docker compose up -d
+
+      - name: Wait for database and PHP dependencies
+        working-directory: toolshop-app
+        run: |
+          for i in $(seq 1 60); do
+            if docker compose exec -T mariadb mysqladmin ping -uroot -proot --silent \
+               && docker compose exec -T laravel-api test -f vendor/autoload.php; then
+              echo "database and dependencies ready"; exit 0
+            fi
+            sleep 5
+          done
+          echo "database or dependencies not ready in time"; exit 1
+
+      - name: Make Laravel storage writable
+        working-directory: toolshop-app
+        run: docker compose exec -T -u root laravel-api chmod -R 777 storage bootstrap/cache
+
+      - name: Seed the database
+        working-directory: toolshop-app
+        run: docker compose exec -T laravel-api php artisan migrate:fresh --seed
+
+      - name: Wait for the API
+        run: |
+          for i in $(seq 1 90); do
+            if curl -fsS -o /dev/null http://localhost:8091/products; then echo "API is up"; exit 0; fi
+            sleep 5
+          done
+          echo "API did not come up"; exit 1
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - name: Install JMeter
+        run: |
+          curl -fsSL https://archive.apache.org/dist/jmeter/binaries/apache-jmeter-5.6.3.tgz -o jmeter.tgz
+          tar -xzf jmeter.tgz
+
+      - name: Run load test (20 users)
+        run: |
+          mkdir -p target/jmeter/load
+          apache-jmeter-5.6.3/bin/jmeter -n -t jmeter/toolshop-load.jmx -Jthreads=20 -Jrampup=20 -Jloops=20 -l target/jmeter/load/results.jtl -e -o target/jmeter/load/report
+
+      - name: Check results against targets
+        run: |
+          python3 - << 'PY'
+          import json
+          t = json.load(open("target/jmeter/load/report/statistics.json"))["Total"]
+          print("samples", t["sampleCount"], "errors %", round(t["errorPct"], 2), "avg ms", round(t["meanResTime"]), "p95 ms", round(t["pct2ResTime"]), "p99 ms", round(t["pct3ResTime"]), "throughput", round(t["throughput"], 1))
+          assert t["errorPct"] < 1, "error rate above 1%"
+          assert t["pct2ResTime"] < 500, "p95 above 500 ms"
+          PY
+
+      - name: Save JMeter report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: jmeter-report
+          path: target/jmeter
+          if-no-files-found: warn
