@@ -317,7 +317,7 @@ jobs:
           spec["servers"]=[{"url":"http://host.docker.internal:8091","description":"Local (ZAP scan)"}]
           assert "practicesoftwaretesting.com" not in json.dumps(spec["servers"]), "public server still listed"
           assert len(spec["paths"]) > 10, "definition looks empty"
-          json.dump(spec,"security/zap/openapi-local.json","w"),indent=2)
+          json.dump(spec,open("security/zap/openapi-local.json","w"),indent=2)
           print("paths:",len(spec["paths"]),"servers:",spec["servers"])
           PY
 
