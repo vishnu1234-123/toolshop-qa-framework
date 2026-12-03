@@ -300,10 +300,10 @@ jobs:
       - name: Wait for the API
         run: |
           for i in $(seq 1 90); do 
-            if curl -fsS -o /dev/null http://localhost:8091/products; then echo "API is up";exit0
+            if curl -fsS -o /dev/null http://localhost:8091/products; then echo "API is up";exit 0
             fi
+            sleep 5
           done
-          sleep 5
           echo "API did not come up";exit 1
 
       - name: Build a local only OpenAPI definition
@@ -314,7 +314,7 @@ jobs:
           import json
           spec=json.load(open("security/zap/openapi-raw.json"))
           spec["openapi"]="3.0.3"
-          spec["servers"]=[{"url":"http://host.docker.internal:8091","description":"Local (ZAP scan)"}]]
+          spec["servers"]=[{"url":"http://host.docker.internal:8091","description":"Local (ZAP scan)"}]
           assert "practicesoftwaretesting.com" not in json.dumps(spec["servers"]), "public server still listed"
           assert len(spec["paths"]) > 10, "definition looks empty"
           json.dump(spec,"security/zap/openapi-local.json","w"),indent=2)
