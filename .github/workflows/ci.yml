@@ -323,6 +323,7 @@ jobs:
 
       - name: ZAP API scan (safe mode)
         run: |
+          rm -f security/zap/zap-api-report.html
           chmod 777 security/zap
           set +e
           docker run --rm --add-host=host.docker.internal:host-gateway \
