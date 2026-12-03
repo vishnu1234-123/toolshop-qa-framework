@@ -43,3 +43,11 @@ Automated in the existing REST Assured / TestNG API suite (runs in CI with `api.
 
 - No cross-user access (IDOR) was found for profiles or invoices. The API returns 404, not 403, for another user's record, so it does not confirm the record exists.
 - Scope: profile and invoice endpoints only. Orders, carts and admin write operations were not tested for IDOR.
+
+## Secret scanning
+- Gitleaks (`ghcr.io/gitleaks/gitleaks`, `detect`) scanned the full git history: 67 commits, no leaks found.
+- Limits: it scans text changes for known secret patterns. Binary files and unstructured passwords are not covered. The demo logins used by the tests (`welcome01`) are the public practice-app credentials, not real secrets.
+
+## Not covered
+- SAST (code scanning) and SCA (dependency scanning) were not set up.
+- Authenticated and active scans, and the UI (Angular) front end, were not scanned.

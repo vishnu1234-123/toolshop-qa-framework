@@ -1,7 +1,7 @@
 # Toolshop QA Framework
 
 End-to-end test automation for the [Practice Software Testing](https://github.com/testsmith-io/practice-software-testing) (Toolshop) web shop, running locally in Docker.
-One framework, five layers: UI, API, database, email, performance and (coming) security.
+One framework, six layers: UI, API, database, email, performance and security.
 
 ## What it covers
 
@@ -14,7 +14,7 @@ One framework, five layers: UI, API, database, email, performance and (coming) s
 | Performance | JMeter, NeoLoad | Load, spike, breakpoint, soak; JMeter vs NeoLoad comparison |
 | Reporting | Allure | Screenshots, page text, requests and responses attached to failures |
 
-Planned: GitHub Actions CI, OWASP ZAP security scan.
+CI: GitHub Actions runs build, API, database, Postman (Newman) and UI tests on every push. The JMeter performance run and the ZAP security scan are separate on-demand workflows. The mail and e2e suites are not in CI yet.
 
 ## How the work was organized
 
@@ -138,3 +138,10 @@ NeoLoad monitoring: the built-in graph records CPU and memory of the load genera
 to the MariaDB container but fails when reading counters (a MySQL/MariaDB incompatibility), and there is no Docker monitor
 for macOS, so per-container CPU and memory came from `docker stats` readings taken during runs. The API container was the
 busiest part (about 55-85% CPU at 20 users, about 70% or more at 50) while MariaDB stayed under 4%.
+
+## Security testing
+- **OWASP ZAP API scan** (safe mode) against the app's OpenAPI definition, run as the on-demand "Security scan (ZAP)" workflow. The HTML report is uploaded as a build artifact.
+- **Access-control tests** (`SecurityApiTest`): 401 without a token, 403 for a customer on an admin endpoint, and cross-user access (IDOR) checks on profiles and invoices.
+- **Secret scan**: Gitleaks over the full git history, no leaks found.
+- **Finding:** `GET /products/{id}/related` returns 500 for a non-existent id (expected 404).
+- Scope, results and limitations: [docs/security-testing.md](docs/security-testing.md).
