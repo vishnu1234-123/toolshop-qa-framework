@@ -1,7 +1,6 @@
 package com.vishnu.toolshop.api;
 
 import io.restassured.response.Response;
-import org.openqa.selenium.devtools.v130.fetch.model.AuthChallengeResponse;
 
 import static io.restassured.RestAssured.given;
 
